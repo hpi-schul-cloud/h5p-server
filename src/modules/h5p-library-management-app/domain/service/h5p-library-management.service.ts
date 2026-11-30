@@ -17,6 +17,7 @@ import {
 	ILibraryInstallResult,
 	ILibraryMetadata,
 	ILibraryName,
+	ILibraryStorage,
 } from '@lumieducation/h5p-server/build/src/types';
 import { ContentStorage, LibraryStorage } from '@modules/h5p-core';
 import { H5pDefaultUserFactory } from '@modules/h5p-core/domain';
@@ -43,6 +44,8 @@ export class H5PLibraryManagementService {
 	public contentTypeRepo: ContentTypeInformationRepository;
 	public libraryManager: LibraryManager;
 	public libraryAdministration: LibraryAdministration;
+	// Library writes must go through the cached storage, otherwise the editor keeps using stale cache entries.
+	private readonly cachedLibraryStorage: ILibraryStorage;
 
 	constructor(
 		private readonly libraryStorage: LibraryStorage,
@@ -53,7 +56,7 @@ export class H5PLibraryManagementService {
 	) {
 		const kvCache = new cacheImplementations.CachedKeyValueStorage('kvcache', this.cacheAdapter);
 
-		const cachedLibraryStorage = new cacheImplementations.CachedLibraryStorage(libraryStorage, this.cacheAdapter);
+		this.cachedLibraryStorage = new cacheImplementations.CachedLibraryStorage(libraryStorage, this.cacheAdapter);
 
 		const { installLibraryLockMaxOccupationTime } = this.config;
 		const h5pConfig = new H5PConfig(undefined, {
@@ -66,7 +69,7 @@ export class H5PLibraryManagementService {
 		// We need to use randomUUID here because the distroless image has no shell, so we set uuid directly to avoid spawning sh.
 		this.contentTypeCache = new ContentTypeCache(h5pConfig, kvCache, randomUUID);
 		this.libraryManager = new LibraryManager(
-			cachedLibraryStorage,
+			this.cachedLibraryStorage,
 			undefined,
 			undefined,
 			undefined,
@@ -216,7 +219,7 @@ export class H5PLibraryManagementService {
 	private async forceUninstallLibrary(unwantedLibrary: ILibraryAdministrationOverviewItem): Promise<void> {
 		this.logStartForceUninstallLibrary(unwantedLibrary.machineName);
 
-		await this.libraryStorage.deleteLibrary(unwantedLibrary);
+		await this.cachedLibraryStorage.deleteLibrary(unwantedLibrary);
 
 		this.logFinishedForceUninstallLibrary(unwantedLibrary.machineName);
 	}
@@ -288,13 +291,13 @@ export class H5PLibraryManagementService {
 			if (this.isH5pTimeoutError(error) && TypeGuard.isString(error.replacements.ubername)) {
 				this.logTimeOutError(error.replacements.ubername);
 				const libraryName = LibraryName.fromUberName(error.replacements.ubername);
-				await this.libraryStorage.deleteLibrary(libraryName);
+				await this.cachedLibraryStorage.deleteLibrary(libraryName);
 			}
 
 			if (this.isH5pConsistencyError(error) && TypeGuard.isString(error.replacements.name)) {
 				this.logConsistencyError(error.replacements.name);
 				const libraryName = LibraryName.fromUberName(error.replacements.name);
-				await this.libraryStorage.deleteLibrary(libraryName);
+				await this.cachedLibraryStorage.deleteLibrary(libraryName);
 			}
 
 			return [];
@@ -523,7 +526,7 @@ export class H5PLibraryManagementService {
 		newVersion: IFullLibraryName
 	): Promise<ILibraryInstallResult> {
 		try {
-			await this.libraryStorage.updateLibrary(newLibraryMetadata);
+			await this.cachedLibraryStorage.updateLibrary(newLibraryMetadata);
 			await this.checkConsistency(newLibraryMetadata);
 
 			this.logLibraryUpdated(oldVersion, newVersion);
@@ -547,7 +550,7 @@ export class H5PLibraryManagementService {
 			}
 
 			this.logRemoveLibraryDueToError(newLibraryMetadata);
-			await this.libraryStorage.deleteLibrary(newLibraryMetadata);
+			await this.cachedLibraryStorage.deleteLibrary(newLibraryMetadata);
 
 			return { type: 'none' };
 		}
@@ -578,7 +581,7 @@ export class H5PLibraryManagementService {
 		newVersion: IFullLibraryName
 	): Promise<ILibraryInstallResult> {
 		try {
-			await this.libraryStorage.addLibrary(newLibraryMetadata, false);
+			await this.cachedLibraryStorage.addLibrary(newLibraryMetadata, false);
 			await this.checkConsistency(newLibraryMetadata);
 
 			this.logLibraryAdded(newVersion);
@@ -826,7 +829,7 @@ export class H5PLibraryManagementService {
 				}
 
 				this.logRemovalOfBrokenLibrary(libraryName);
-				await this.libraryStorage.deleteLibrary(libraryName);
+				await this.cachedLibraryStorage.deleteLibrary(libraryName);
 				brokenLibraries.push(library);
 			}
 		}
