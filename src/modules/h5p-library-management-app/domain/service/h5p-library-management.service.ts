@@ -64,6 +64,9 @@ export class H5PLibraryManagementService {
 			contentUserStateSaveInterval: false,
 			setFinishedEnabled: false,
 			installLibraryLockMaxOccupationTime,
+			// Since @lumieducation/h5p-server v11, packages with unsatisfied library dependencies are rejected by default.
+			// We keep the previous behaviour, otherwise e.g. H5P.BranchingScenario can no longer be installed from the H5P Hub.
+			validateLibraryDependencies: false,
 		});
 
 		// We need to use randomUUID here because the distroless image has no shell, so we set uuid directly to avoid spawning sh.
