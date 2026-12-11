@@ -7,7 +7,8 @@ import {
 	PutObjectCommandOutput,
 	S3Client,
 } from '@aws-sdk/client-s3';
-import { ConfiguredRetryStrategy, RETRY_MODES } from '@aws-sdk/util-retry';
+import { ConfiguredRetryStrategy, RETRY_MODES } from '@smithy/util-retry';
+import { createHash } from 'crypto';
 import { Readable } from 'stream';
 
 export class S3ClientHelper {
@@ -57,6 +58,34 @@ export class S3ClientHelper {
 			retryMode: RETRY_MODES.STANDARD,
 			retryStrategy,
 		});
+		this.addContentMd5ToDeleteObjects();
+	}
+
+	// Older MinIO versions reject DeleteObjects without Content-MD5, which the AWS SDK no longer sends by default.
+	private addContentMd5ToDeleteObjects(): void {
+		this.s3Client.middlewareStack.add(
+			(next, context) => async (args) => {
+				if (context.commandName === 'DeleteObjectsCommand' && this.isRequestWithBody(args.request)) {
+					args.request.headers['content-md5'] = createHash('md5').update(args.request.body).digest('base64');
+				}
+
+				return next(args);
+			},
+			{ step: 'build', name: 'addContentMd5ToDeleteObjects' }
+		);
+	}
+
+	private isRequestWithBody(
+		request: unknown
+	): request is { headers: Record<string, string>; body: string | Uint8Array } {
+		if (typeof request !== 'object' || request === null) {
+			return false;
+		}
+		const { headers, body } = request as { headers?: unknown; body?: unknown };
+		const result =
+			typeof headers === 'object' && headers !== null && (typeof body === 'string' || body instanceof Uint8Array);
+
+		return result;
 	}
 
 	public async getFileContent(key: string, bytesRange?: string): Promise<Buffer> {

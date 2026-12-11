@@ -278,6 +278,7 @@ describe('H5PLibraryManagementService', () => {
 
 				jest.spyOn(service.libraryAdministration, 'getLibraries').mockResolvedValue(availableLibraries);
 
+				libraryStorage.listFiles.mockResolvedValueOnce(['library.json']);
 				libraryStorage.deleteLibrary.mockImplementationOnce((lib) => {
 					const index = availableLibraries.findIndex((item) => item.machineName === lib.machineName);
 					if (index !== -1) {
@@ -302,6 +303,15 @@ describe('H5PLibraryManagementService', () => {
 				const uninstalledLibraries = await service.uninstallUnwantedLibrariesAsBulk();
 
 				expect(uninstalledLibraries).toEqual(expectedUninstalled);
+			});
+
+			it('should invalidate the cached library list', async () => {
+				const { service } = setup();
+
+				await service.uninstallUnwantedLibrariesAsBulk();
+
+				expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names');
+				expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names-c');
 			});
 		});
 
@@ -762,6 +772,16 @@ describe('H5PLibraryManagementService', () => {
 							type: 'patch',
 						},
 					]);
+				});
+
+				it('should invalidate the cached library metadata and library list', async () => {
+					const { service } = setup();
+
+					await service.synchronizeDbEntryAndLibraryJson();
+
+					expect(cacheMock.del).toHaveBeenCalledWith('libraryA-1.0-metadata');
+					expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names');
+					expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names-libraryA');
 				});
 			});
 
@@ -1351,6 +1371,16 @@ describe('H5PLibraryManagementService', () => {
 						},
 					]);
 				});
+
+				it('should invalidate the cached library list so the editor sees the new library', async () => {
+					const { service } = setup();
+
+					await service.synchronizeDbEntryAndLibraryJson();
+
+					expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names');
+					expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names-libraryA');
+					expect(cacheMock.del).toHaveBeenCalledWith('libraryA-1.0-is-installed');
+				});
 			});
 
 			describe('when an error occured in addLibrary', () => {
@@ -1615,6 +1645,7 @@ describe('H5PLibraryManagementService', () => {
 				jest.spyOn(service.libraryAdministration, 'getLibraries').mockResolvedValue(availableLibraries);
 
 				libraryStorage.isInstalled.mockResolvedValueOnce(false);
+				libraryStorage.listFiles.mockResolvedValueOnce(['library.json']);
 
 				return { expectedResult, service };
 			};
@@ -1625,6 +1656,16 @@ describe('H5PLibraryManagementService', () => {
 				const result = await service.checkAndRemoveBrokenLibraries();
 
 				expect(result).toEqual(expectedResult);
+			});
+
+			it('should remove the library and invalidate the cached library list', async () => {
+				const { service } = setup();
+
+				await service.checkAndRemoveBrokenLibraries();
+
+				expect(libraryStorage.deleteLibrary).toHaveBeenCalledWith(expect.objectContaining({ machineName: 'a' }));
+				expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names');
+				expect(cacheMock.del).toHaveBeenCalledWith('installed-library-names-a');
 			});
 		});
 
