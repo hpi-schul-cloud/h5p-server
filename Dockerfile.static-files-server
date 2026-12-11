@@ -9,9 +9,10 @@ RUN set -eux; \
 # Keep clone destination compatible with existing COPY paths in final stage
 WORKDIR /
 
-# the last used version from Lumi
-ENV LAST_USED_H5P_LIBRARY=b5f527e140c17da2792283d369f621e9b3f969ff
-ENV LAST_USED_H5P_EDITOR_LIBRARY=f3a60ec2bdbe410cb2b11e8f8cb4cf206c41364b
+# Same H5P core (1.28.0) and editor versions as used by @lumieducation/h5p-server 11.0.6,
+# see scripts/install.sh in https://github.com/Lumieducation/H5P-Nodejs-library
+ENV LAST_USED_H5P_LIBRARY=2aeb0b83fa603e331381b3a6b8bf42c3773ba140
+ENV LAST_USED_H5P_EDITOR_LIBRARY=ab2daa18bd61b19e7f8729e22eec88f3b637a868
 
 # Clone H5P repositories
 RUN git clone https://github.com/h5p/h5p-php-library && git -C h5p-php-library checkout "$LAST_USED_H5P_LIBRARY"
