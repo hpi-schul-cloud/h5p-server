@@ -65,8 +65,15 @@ export class H5PLibraryManagementService {
 			contentUserStateSaveInterval: false,
 			setFinishedEnabled: false,
 			installLibraryLockMaxOccupationTime,
-			// Since @lumieducation/h5p-server v11, packages with unsatisfied library dependencies are rejected by default.
-			// We keep the previous behaviour, otherwise e.g. H5P.BranchingScenario can no longer be installed from the H5P Hub.
+			// validateLibraryDependencies (new in @lumieducation/h5p-server v11, on by default):
+			// When libraries are installed from an .h5p package, e.g. a content type from the H5P Hub, every dependency
+			// they declare must be in the package or already installed. Otherwise the whole package is rejected.
+			//
+			// We turn it off to install libraries as before v11. Some Hub packages, e.g. H5P.BranchingScenario, declare
+			// dependencies that are neither included nor installed, so this job could no longer install them.
+			//
+			// Only this job installs libraries. The editor and player (h5p-service-config.ts) never do, not even for
+			// content uploads (see EditorPermissionSystem). So the check never runs there and they keep the default.
 			validateLibraryDependencies: false,
 		});
 
