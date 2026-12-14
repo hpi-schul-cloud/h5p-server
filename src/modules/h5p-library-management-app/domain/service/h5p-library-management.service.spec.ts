@@ -79,6 +79,8 @@ describe('H5PLibraryManagementService', () => {
 	beforeEach(() => {
 		// Reset cache wrap implementation after resetAllMocks
 		cacheMock.wrap.mockImplementation((key: string, fn: () => Promise<unknown>) => fn());
+		// CachedLibraryStorage.deleteLibrary maps over the listed files, so listFiles has to return an array
+		libraryStorage.listFiles.mockResolvedValue([]);
 	});
 
 	afterEach(() => {
