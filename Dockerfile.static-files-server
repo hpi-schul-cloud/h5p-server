@@ -9,7 +9,7 @@ RUN set -eux; \
 # Keep clone destination compatible with existing COPY paths in final stage
 WORKDIR /
 
-# Same H5P core (1.28.0) and editor versions as used by @lumieducation/h5p-server 11.0.6,
+# Same H5P core (1.28.0) and editor versions as used by @lumieducation/h5p-server 11.0.10,
 # see scripts/install.sh in https://github.com/Lumieducation/H5P-Nodejs-library
 ENV LAST_USED_H5P_LIBRARY=2aeb0b83fa603e331381b3a6b8bf42c3773ba140
 ENV LAST_USED_H5P_EDITOR_LIBRARY=ab2daa18bd61b19e7f8729e22eec88f3b637a868
