@@ -35,6 +35,7 @@ import {
 	H5PLibraryManagementLoggable,
 	H5PLibraryManagementMetricsLoggable,
 } from '../loggable';
+import { LibraryManagementCachedLibraryStorage } from './library-management-cached-library-storage';
 import LibraryManagementPermissionSystem from './library-management-permission-system';
 
 @Injectable()
@@ -56,7 +57,7 @@ export class H5PLibraryManagementService {
 	) {
 		const kvCache = new cacheImplementations.CachedKeyValueStorage('kvcache', this.cacheAdapter);
 
-		this.cachedLibraryStorage = new cacheImplementations.CachedLibraryStorage(libraryStorage, this.cacheAdapter);
+		this.cachedLibraryStorage = new LibraryManagementCachedLibraryStorage(libraryStorage, this.cacheAdapter);
 
 		const { installLibraryLockMaxOccupationTime } = this.config;
 		const h5pConfig = new H5PConfig(undefined, {
