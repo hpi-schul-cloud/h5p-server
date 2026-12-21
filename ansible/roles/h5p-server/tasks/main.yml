@@ -6,7 +6,7 @@
       kubeconfig: ~/.kube/config
       namespace: "{{ NAMESPACE }}"
       template: cronjob-configmap.yml.j2
-      state: "{{ 'present' if WITH_H5P_CRONJOB is defined and WITH_H5P_CRONJOB|bool else 'absent'}}"
+      state: "{{ 'present' if (WITH_H5P_CRONJOB|default(false)|bool or WITH_H5P_LIBRARY_MANAGEMENT_INIT_JOB|default(false)|bool) else 'absent'}}"
     tags:
       - configmap
 
@@ -84,3 +84,36 @@
       template: default-allow-networkpolicy.yml.j2
     tags:
       - networkPolicy
+
+  - name: Check H5P library management init Job
+    kubernetes.core.k8s_info:
+      kubeconfig: ~/.kube/config
+      namespace: "{{ NAMESPACE }}"
+      api_version: batch/v1
+      kind: Job
+      name: api-h5p-library-management-init-job
+    register: h5p_library_management_init_job
+    when: WITH_H5P_LIBRARY_MANAGEMENT_INIT_JOB|default(false)|bool
+    tags:
+      - job
+
+  - name: H5P library management init Job
+    kubernetes.core.k8s:
+      kubeconfig: ~/.kube/config
+      namespace: "{{ NAMESPACE }}"
+      template: init-job.yml.j2
+    when:
+      - WITH_H5P_LIBRARY_MANAGEMENT_INIT_JOB|default(false)|bool
+      - h5p_library_management_init_job.resources|length == 0
+    tags:
+      - job
+
+  - name: Remove H5P library management init Job
+    kubernetes.core.k8s:
+      kubeconfig: ~/.kube/config
+      namespace: "{{ NAMESPACE }}"
+      template: init-job.yml.j2
+      state: absent
+    when: not (WITH_H5P_LIBRARY_MANAGEMENT_INIT_JOB|default(false)|bool)
+    tags:
+      - job
