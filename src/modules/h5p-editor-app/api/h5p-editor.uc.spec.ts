@@ -13,22 +13,9 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request } from 'express';
-import * as fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { H5P_EDITOR_CONFIG_TOKEN, H5PEditorConfig } from '../h5p-editor-app.config';
 import { H5PEditorUc } from './h5p-editor.uc';
-
-jest.mock('node:fs', () => ({
-	...jest.requireActual('node:fs'),
-	unlinkSync: jest.fn(),
-	rmSync: jest.fn(),
-	mkdtempSync: jest.fn().mockReturnValue('/tmp/h5p-svg-test'),
-}));
-
-jest.mock('node:fs/promises', () => ({
-	...jest.requireActual('node:fs/promises'),
-	writeFile: jest.fn().mockResolvedValue(undefined),
-}));
 
 describe('H5PEditorUc', () => {
 	let module: TestingModule;
@@ -38,7 +25,6 @@ describe('H5PEditorUc', () => {
 	let h5pAjaxEndpoint: DeepMocked<H5PAjaxEndpoint>;
 	let h5pContentService: DeepMocked<H5pContentService>;
 	let authorizationClientAdapter: DeepMocked<AuthorizationClientAdapter>;
-	let logger: DeepMocked<Logger>;
 
 	beforeAll(async () => {
 		module = await Test.createTestingModule({
@@ -84,7 +70,6 @@ describe('H5PEditorUc', () => {
 		h5pAjaxEndpoint = module.get(H5PAjaxEndpoint);
 		h5pContentService = module.get(H5pContentService);
 		authorizationClientAdapter = module.get(AuthorizationClientAdapter);
-		logger = module.get(Logger);
 	});
 
 	afterAll(async () => {
@@ -306,7 +291,7 @@ describe('H5PEditorUc', () => {
 
 		const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-		const createNonSvgFile = (): Express.Multer.File =>
+		const createPngFile = (): Express.Multer.File =>
 			({
 				originalname: 'test.png',
 				mimetype: 'image/png',
@@ -317,131 +302,46 @@ describe('H5PEditorUc', () => {
 		beforeEach(() => {
 			authorizationClientAdapter.checkPermissionsByReference.mockResolvedValue(undefined);
 			authorizationClientAdapter.getUser.mockResolvedValue({ language: 'de' } as never);
-			(fs.unlinkSync as jest.Mock).mockClear();
-			(fs.rmSync as jest.Mock).mockClear();
-			(fs.mkdtempSync as jest.Mock).mockReturnValue('/tmp/h5p-svg-test');
 		});
 
-		describe('when SVG file is uploaded and postAjax succeeds', () => {
-			it('should clean up temporary SVG file in finally block', async () => {
+		describe('when an SVG file is uploaded', () => {
+			it('should pass the file content in memory without a temporary file path', async () => {
 				const currentUser = createCurrentUser();
 				const svgFile = createSvgFile();
-
 				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
 
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never, svgFile);
+				await uc.postAjax(currentUser, { action: 'files' }, {} as never, svgFile);
 
-				expect(fs.unlinkSync).toHaveBeenCalled();
-				expect(fs.rmSync).toHaveBeenCalled();
-				const uploadedContentFile = h5pAjaxEndpoint.postAjax.mock.calls[0][4];
-				expect(uploadedContentFile?.data).toBeUndefined();
-				expect(uploadedContentFile?.tempFilePath).toMatch(/\.svg$/);
-			});
-		});
-
-		describe('SVG file detection', () => {
-			it('should recognize the .svg extension case-insensitively', async () => {
-				const currentUser = createCurrentUser();
-				const file = createNonSvgFile();
-				file.originalname = 'test.SVG';
-				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
-
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never, file);
-
-				expect(fs.unlinkSync).toHaveBeenCalled();
-				expect(fs.rmSync).toHaveBeenCalled();
-			});
-
-			it('should recognize the SVG MIME type regardless of extension or content', async () => {
-				const currentUser = createCurrentUser();
-				const file = createNonSvgFile();
-				file.mimetype = 'image/svg+xml';
-				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
-
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never, file);
-
-				expect(fs.unlinkSync).toHaveBeenCalled();
-				expect(fs.rmSync).toHaveBeenCalled();
-			});
-
-			it('should not recognize a tag whose name only starts with svg', async () => {
-				const currentUser = createCurrentUser();
-				const file = createNonSvgFile();
-				file.buffer = Buffer.concat([PNG_SIGNATURE, Buffer.from('<svg-custom/>')]);
-				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
-
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never, file);
-
-				expect(fs.unlinkSync).not.toHaveBeenCalled();
-				expect(fs.rmSync).not.toHaveBeenCalled();
-			});
-		});
-
-		describe('when SVG file is uploaded and postAjax throws an error', () => {
-			it('should still clean up temporary SVG file in finally block', async () => {
-				const currentUser = createCurrentUser();
-				const svgFile = createSvgFile();
-
-				h5pAjaxEndpoint.postAjax.mockRejectedValue(new Error('postAjax failed'));
-
-				await expect(uc.postAjax(currentUser, { action: 'libraries' }, {} as never, svgFile)).rejects.toThrow(
-					InternalServerErrorException
-				);
-
-				expect(fs.unlinkSync).toHaveBeenCalled();
-				expect(fs.rmSync).toHaveBeenCalled();
-			});
-		});
-
-		describe('when SVG file deletion fails', () => {
-			it('should log a warning and not throw an error', async () => {
-				const currentUser = createCurrentUser();
-				const svgFile = createSvgFile();
-				const deletionError = new Error('ENOENT: no such file or directory');
-
-				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
-				(fs.unlinkSync as jest.Mock).mockImplementation(() => {
-					throw deletionError;
+				expect(h5pAjaxEndpoint.postAjax.mock.calls[0][4]).toStrictEqual({
+					data: svgFile.buffer,
+					mimetype: 'image/svg+xml',
+					name: 'test.svg',
+					size: 11,
 				});
-
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never, svgFile);
-
-				expect(logger.warning).toHaveBeenCalled();
 			});
 		});
 
-		describe('when non-SVG file is uploaded', () => {
-			it('should not attempt to clean up any temporary file', async () => {
+		describe('when a non-SVG file is uploaded', () => {
+			it('should pass the file content in memory without a temporary file path', async () => {
 				const currentUser = createCurrentUser();
-				const pngFile = createNonSvgFile();
-
+				const pngFile = createPngFile();
 				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
 
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never, pngFile);
+				await uc.postAjax(currentUser, { action: 'files' }, {} as never, pngFile);
 
-				expect(fs.unlinkSync).not.toHaveBeenCalled();
-				expect(fs.rmSync).not.toHaveBeenCalled();
-			});
-		});
-
-		describe('when an SVG root occurs outside the inspected content', () => {
-			it('should not treat the file as an SVG', async () => {
-				const currentUser = createCurrentUser();
-				const svgFile = createNonSvgFile();
-				svgFile.buffer = Buffer.concat([PNG_SIGNATURE, Buffer.alloc(9999, 0x20), Buffer.from('<svg></svg>')]);
-				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
-
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never, svgFile);
-
-				expect(fs.unlinkSync).not.toHaveBeenCalled();
-				expect(fs.rmSync).not.toHaveBeenCalled();
+				expect(h5pAjaxEndpoint.postAjax.mock.calls[0][4]).toStrictEqual({
+					data: pngFile.buffer,
+					mimetype: 'image/png',
+					name: 'test.png',
+					size: 16,
+				});
 			});
 		});
 
 		describe('when the content of an uploaded file does not match its extension', () => {
 			it('should throw a BadRequestException without calling postAjax', async () => {
 				const currentUser = createCurrentUser();
-				const file = createNonSvgFile();
+				const file = createPngFile();
 				file.buffer = Buffer.from('<svg onload="alert(1)"></svg>');
 
 				await expect(uc.postAjax(currentUser, { action: 'files' }, {} as never, file)).rejects.toThrow(
@@ -452,16 +352,14 @@ describe('H5PEditorUc', () => {
 			});
 		});
 
-		describe('when no file is uploaded', () => {
-			it('should not attempt to clean up any temporary file', async () => {
+		describe('when postAjax of the ajax endpoint throws an error', () => {
+			it('should throw an InternalServerErrorException', async () => {
 				const currentUser = createCurrentUser();
+				h5pAjaxEndpoint.postAjax.mockRejectedValue(new Error('postAjax failed'));
 
-				h5pAjaxEndpoint.postAjax.mockResolvedValue([]);
-
-				await uc.postAjax(currentUser, { action: 'libraries' }, {} as never);
-
-				expect(fs.unlinkSync).not.toHaveBeenCalled();
-				expect(fs.rmSync).not.toHaveBeenCalled();
+				await expect(uc.postAjax(currentUser, { action: 'libraries' }, {} as never)).rejects.toThrow(
+					InternalServerErrorException
+				);
 			});
 		});
 
@@ -490,13 +388,12 @@ describe('H5PEditorUc', () => {
 					undefined, // contentUploadFile
 					undefined, // query.id
 					undefined,
-					expect.objectContaining({
+					{
 						data: h5pFile.buffer,
 						mimetype: 'application/zip',
 						name: 'library.h5p',
 						size: 19,
-						tempFilePath: 'unknown.type',
-					})
+					}
 				);
 			});
 		});
